@@ -121,6 +121,16 @@ The test fake proves the plumbing, never the fitness of a rule or a prompt: a wa
 
 Make the real-engine pass a slice of its own with a resumable runner (existing rows → fill only what is missing) that emits a report (counts, costs, links), so the stakeholder review is a file and a retry costs the remainder, not the whole budget.
 
+## Surviving an interrupted wave
+
+Chefs commit late, so an interrupt looks worse than it is: zero commits while most of the work sits uncommitted in the worktree. `git status --short` every worktree before concluding anything was lost, snapshot each one verbatim (`git add -A && git commit -m "wip(<slice>): unreviewed snapshot — <why it stopped>"`), then resume the session rather than re-sending the brief — a resumed chef keeps its context and its own files.
+
+Tell a resumed chef plainly that the interruption was **not its fault** and name the snapshot as its restore point; otherwise it reasons about its own failure and defensively redoes finished work.
+
+Diagnose before re-dispatching: chefs that started at different times but all die at the same wall-clock second are one external event (gateway/network), not a concurrency problem — the same fan-out is safe to retry. Near-identical *durations* with staggered ends is a per-session timeout instead.
+
+**Require an early commit, because an investigating chef has nothing to rescue.** In one wave of three, the two chefs holding ~190 lines each resumed cleanly; the third had spent its whole first stretch probing the running app in a browser, so its snapshot was empty and the resume was a cold start. The survivors were not more careful, they had just reached code sooner. Brief the cadence explicitly — "first code change committed within minutes, then commit each self-contained step" — especially for slices that open with discovery, which bank nothing for the longest.
+
 ## Pitfalls
 
 - Chef summaries are self-reports. A chef claiming "all tests pass" may have run nothing — the merge gate re-verifies, always.
