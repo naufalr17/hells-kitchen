@@ -1,142 +1,179 @@
 ---
 name: hells-kitchen
-description: "Use when parallelizing work across subagents. Yes, chef: the cheapest capable model per slice, git-worktree isolation, evidence or it didn't happen, no sugar-coated reports. Any agent, any model, any provider."
+description: "Use when running a team of AI agents on software work. Yes, chef: persistent role agents on a task board (or ad-hoc worktree spawns), the cheapest capable model per ticket, a blueprint before any ticket, evidence or it didn't happen, no sugar-coated reports. Any agent, any model, any provider."
 metadata:
-  tags: [orchestration, subagents, worktree, cost-optimization, parallelism, verification]
+  tags: [orchestration, multi-agent, kanban, roles, worktree, cost-optimization, verification, planning]
 ---
 
 # Hells Kitchen
 
-Run parallel agents like a brutal head chef runs a *brigade de cuisine*. Roles:
+Run AI agents like a brutal head chef runs a *brigade de cuisine*: one person owns the kitchen, every station has a job, nothing leaves the pass untasted.
 
-- **Manager** (the human): sets the order, approves the plan, never micromanages stations.
-- **Head chef** (the main session): owns the kitchen — decomposes, writes briefs, assigns the cheapest model+effort that can nail each slice, audits, merges, maintains the kitchen board.
-- **Chefs** (spawned workers): execute the brief, self-QC, hand up evidence, then die. A chef knows NOTHING except its brief.
+## Roles
 
-Optimal = right-sized spend per slice, never "every agent on the flagship model at max effort."
+- **Manager** (the human): owns the product. Decides strategy, priority, approve/reject, and answers the questions only a human can. Never discovers defects a gate should have caught.
+- **Head chef** (one agent): owns the kitchen. Plans, writes the blueprint, cuts tickets, picks the station and the dials for each, reviews with evidence, keeps the board, reports without sugar. Never codes in the conversation with the manager — judgment-critical work becomes a ticket it assigns to itself.
+- **Chefs de partie** (role agents): backend, frontend, QA, bug hunter, devops, security — or whatever the project needs. Each has one job, its own model/effort/skills/tools, no memory, and works one ticket at a time in a fresh session. A chef knows nothing except its ticket and the kitchen board.
 
-## Dispatch decision rule (apply in order)
+Two operating modes, same doctrine:
 
-1. **Judgment-critical** (architecture, security-sensitive code, gnarly bugs, hotfixes, deploys, final review/merge) → head chef cooks personally. Never delegate.
-2. **In-session subagents that inherit the parent model** (Claude Code Task tool, Hermes delegate_task, etc.) burn parent-priced tokens and bloat parent context. Use only for short read-only subtasks where spawn overhead exceeds the model-rate saving.
-3. **Meaty slice a lower tier can handle** → spawn a separate agent process at a cheaper model/effort, working directory set INSIDE its own git worktree, in the background. Each spawn is a fresh conversation — mixed models/efforts carry zero prompt-cache penalty. (Commands per agent: see Adapters.)
-   **Skill routing is a head-chef decision, like model and effort:** decide which skills the slice needs (stack conventions, test discipline, gate-mandated filters) and preload them at spawn when the agent supports it; otherwise name them in the brief as a load instruction. Never rely on a cheap worker at minimal reasoning to self-select skills — it is the agent least likely to load them.
-4. **Small tasks: don't spawn.** Spawn overhead is thousands of tokens before any work. The pattern wins only on meaty slices (a feature, a page, a module) and loses when writing the brief takes longer than doing the work.
-
-## Model tiers (one billing pool per provider — tiering stretches it, parallelism only buys speed)
-
-| Tier | Class (any provider) | Assign |
+| | **Brigade mode** (default when the harness has a task board + named agents, e.g. Hermes Kanban) | **Spawn mode** (fallback) |
 |---|---|---|
-| Cheap chef | smallest capable model, minimal reasoning | Renames, boilerplate, test scaffolding, doc updates, grep-and-summarize research |
-| Mid chef | mid model, low/medium reasoning | Standard features, CRUD endpoints, UI components from a clear spec |
-| Flagship chef | frontier model, high reasoning | Architecture, hard debugging, security, review/merge (usually the head chef itself) |
+| Unit of work | A ticket on a durable board; the dispatcher wakes the assigned agent | A headless process spawned by the head chef |
+| Isolation | Board-level workspace (worktree per ticket when bound to a git repo) | `git worktree` per spawn, working directory set inside it |
+| Review | `request_review` / `request_changes` on the ticket | Head chef reads the diff and summary |
+| Observability | Every handoff is a row anyone can read | Only the head chef's thread |
 
-Model AND effort are independent dials — a mid model at high reasoning often beats a frontier model at minimal reasoning on algorithmic work, at lower cost. Downshift both only when the slice is mechanical.
+Brigade mode wins because orchestration moves from the head chef's expensive context into a dispatcher that costs nothing, and every agent's work is visible without scrolling one giant chat.
 
-## Pre-dispatch gate (decomposition is where this pattern actually fails)
+## Phase 0: Blueprint (nothing gets a ticket before this exists)
 
-Do not spawn anything until every check passes:
+Seven perfect chefs build the wrong thing perfectly if the blueprint is wrong. Deliverables, all committed so a human can read them a year later:
 
-- [ ] **Slices are write-disjoint** — no two chefs own the same file. Shared write target = merge conflict by design; re-cut or serialize. "Separate before serializing": eliminate sharing first; a lock or sequential phase only when one shared writer is a real invariant.
-- [ ] **Contracts frozen** — every interface between slices (API shape, types, file formats) is written in the briefs. Chefs build to the contract, never negotiate it.
-- [ ] **Acceptance criteria are mechanical** — commands with exit codes, rendered screenshots, observable outputs. Never adjectives ("clean", "nice"). A vague criterion invites the chef to grade its own essay.
-- [ ] **Tier justified per slice** — mechanical→cheap, spec'd feature→mid, judgment→head chef. Written down, one line each.
-- [ ] **Each slice is a verifiable unit** — ends in a state a command can check. Don't advance a dependent wave until the current unit is green; a break caught at its unit is cheap, a break found after a batch is buried under later work.
+| Deliverable | Answers | File |
+|---|---|---|
+| Concept brief | Problem, users, scope, non-goals, success criteria | `docs/CONCEPT.md` |
+| Guardrails | Threat model (who attacks, what must hold), design direction, constraints, the **"never" list** | `THREAT-MODEL.md`, `DESIGN.md`, `docs/GUARDRAILS.md` |
+| Architecture | Components, boundaries, frozen contracts between slices | `docs/diagrams/architecture.html` |
+| Data model | Schema as a frozen contract, migration policy | `docs/diagrams/erd.html` + the schema itself |
+| Flows | Sequence/workflow diagrams for the critical paths | `docs/diagrams/*.html` |
+| Decisions | One ADR per real decision: why, alternatives rejected, consequences | `docs/adr/NNNN-*.md` |
+| Plan | Phases → verifiable units → tickets | `PLAN.md` |
+| Board | Pattern pointers, conventions, lessons | `AGENTS.md` |
 
-## Worktree lifecycle (make isolation structural, not instructional)
+Procedure: see [references/blueprint.md](references/blueprint.md). Rules that hold regardless:
 
-Conventions are not concurrency control. A brief saying "stay in your worktree" is a wish; structure is enforcement:
+- **Play it back first.** Before writing anything, restate what the manager wants and why, and get it corrected. What you believe they want is thinner than it feels.
+- **Spec Gate.** Before wave 1, a fresh-context reviewer (an agent that saw none of the planning) reads the blueprint plus the repo and lists unstated assumptions, missing requirements and implementation risks. Resolve, then cut tickets.
+- **Kickoff gates, asked ONCE, answers recorded on the board, never re-asked:**
+  - *Security:* "Would you like to use a security audit skill (e.g. Cloudflare's security-audit) in this project — yes or no?" Yes → threat model at kickoff, per-PR diff review in CI, full audit at manager-confirmed checkpoints (end of phase, before deploy, after any wave touching a trust boundary). No → the near-free per-merge scan only (secrets in the diff, unvalidated input at a trust boundary).
+  - *Slop filter:* "Would you like to use a UI slop filter (e.g. unslop) in this project — yes or no?" Yes → every UI ticket loads it and ends with its redline pass. A filter removes slop; it never invents direction — that is `DESIGN.md`'s job.
+  - *Component system:* an ADR, decided before the first UI ticket.
+- **Drift check between waves.** Compare docs and diagrams with the code; fix whichever is wrong. Docs that are not true are worse than none.
 
-1. Per code-editing chef: `git worktree add ../wt-<slice> -b wt/<slice>` (read-only chefs need none).
-2. **Spawn the chef with its working directory inside the worktree** — its whole world starts there. (Some agents enforce isolation natively; see Adapters.)
-3. A fresh worktree is a cold kitchen: no installed deps, no gitignored env files. The brief MUST include setup (install command, which env files to copy from the main checkout) or the chef cannot verify anything — and an unverifiable chef tends to report done anyway.
-4. Done: review diff → audit → merge into the feature branch (NEVER push/merge to master/main) → `git worktree remove ../wt-<slice>` → `git worktree prune`.
+## Dispatch: the four dials plus the station
 
-## Brief template (the brief is the chef's entire world)
+Every ticket gets, from the head chef, in writing:
 
-- Goal + mechanical acceptance criteria (exact commands + expected outcomes)
-- Worktree path + setup steps (deps, env files, how to start the app, how to tell it's ready)
-- Exact files in scope; frozen contracts for everything at the slice boundary (mock at the boundary, don't build the other side)
-- Conventions: a reference file to imitate beats prose rules
-- **Fix-loop, bounded:** verify against the criteria; on failure fix and re-verify, max 3 attempts; still red → STOP and report the blocker honestly with what was tried. A chef reporting "blocked, here's why" is a success condition — cheaper than a confident lie.
-- Guardrails: think before coding; simplest implementation that passes — no speculative abstractions or unrequested features; never report untested work as complete; evidence over adjectives ("ran X, saw Y"); state what was NOT verified; **no sugar-coating** — report failures, uncertainty, and cut corners bluntly, never round a partial result up to "done"
-- Required output: commit on the branch + short summary of what was done, what was verified and how, **and anything surprising found** — the summary is the only artifact that outlives the chef
+1. **Station** — which role agent. Backend never touches the web app; frontend never touches the schema.
+2. **Model** — the cheapest class that can nail *this* ticket. Defaults live on the agent; the head chef overrides per ticket when warranted.
+3. **Effort** — reasoning level. Independent of model: a mid model at high effort often beats a frontier model at low effort on algorithmic work.
+4. **Skills** — exactly the ones the ticket needs, preloaded. Never rely on a cheap agent at low effort to self-select skills; it is the agent least likely to.
+5. **Workspace** — the worktree or board workspace. Isolation is structural, never a sentence in the brief.
 
-Tight briefs are the token lever: rework from a vague brief costs more than any model downshift saves. Ambiguity doesn't make a chef stop — it makes it decide, confidently and sometimes wrongly.
+Decision rule, in order: judgment-critical (architecture, payments, auth, hard bugs, hotfix, deploy, final merge) → head chef self-assigns a ticket. Meaty slice a cheaper station can carry → that station. Too small to brief → the head chef just does it. In-session subagents that inherit the parent model (Task tool, delegate_task) burn parent-priced tokens: use them only for short read-only work such as a fresh-eyes review.
 
-## Review, audit & merge (head chef — claims are not evidence)
+| Tier | Class (any provider) | Typical station |
+|---|---|---|
+| Cheap | smallest capable model, minimal–low effort | QA runs, scaffolding, docs |
+| Mid | mid model, medium effort | backend, frontend, devops |
+| Frontier | frontier model, high effort | head chef, security, bug hunter (adversarial work needs effort, not just a model) |
 
-1. Read the chef's summary as a **claim**. Re-run the acceptance checks yourself; for UI, look at screenshots at mobile and desktop widths — **and in every theme the app supports**. Verifying one theme is not verification: a wave can pass every mechanical gate and human review while being broken in dark mode, because every shot was light; the manager then opens the app in their own theme and sees defects you have no artifact for. Expect **four** states where the theme is an attribute on `<html>` (`light | dark | absent = follow the OS`), since stylesheets usually define the explicit and system cases in separate blocks (`:root[data-theme='dark']` vs `:root:not([data-theme='light']):not([data-theme='dark'])` in a media query) — a token can be right in one branch and wrong in the other. Drive it from a `THEMES` table in the capture script so a new theme is one line. Also check the artifact, not the filename: a `*-390.png` that is 1440 wide means "I looked at 390 and 1440" is unsupported, and the filename should name the theme too. Before "fixing" a surface that looks wrong in dark mode, read its token — an inverted callout (`var(--ink)`/`var(--on-ink)`) is *meant* to paint light-on-dark, and correctly-tokened controls just look lighter against pure black; assert `getComputedStyle` rather than trusting the eye, or you will "fix" the design system into a bug.
-   **Also shoot GUEST and MEMBER.** Logged-out is a different screen, not a subset: it renders its own blocks (subscribe/upgrade promos, a single sign-in CTA, no account pills) and its own layout branch. A wave can be green while the guest view is visibly broken because nobody opened it — and guest is what every first-time visitor and every stakeholder clicking the demo link sees first. Make `who ∈ {guest, member}` an axis of the capture script alongside theme and width.
-   **Flag controls that are FLUSH, not only ones that overlap.** A stack with a 0px gap reads as broken even though nothing technically overlaps, and no overlap assertion catches it; measure the gap between consecutive stacked controls and flag `gap < 0` *and* `gap === 0`. Spacing belongs to the container (`gap` on the parent), never `margin:-Npx` on a child — ad-hoc negative margins are usually how the collision got there. A page root that renders a column of sections needs its own `display:flex; flex-direction:column; gap`; the outer shell's gap applies between the root and its *siblings*, never between the root's children. **A page ROOT class with no CSS at all is the worst instance of the orphan-class bug** — every section inside stacks flush with no gap, max-width or dock clearance, so the screen looks subtly wrong everywhere instead of obviously broken in one place. After a re-skin, check every page's root class against the stylesheets first.
-   **Two traps that corrupt the UI *and* your own QA.** (a) **`user === null` means "signed out" only once the session RESOLVED.** An auth store with `{ user, status }` has three states; treating "don't know yet" as "logged out" flashes the full signed-out UI — sign-in button, "Guest", upsell copy — at a paying member on every navigation. Users report it as "it logs me out when I switch pages, then it comes back". Gate signed-out affordances on `status === 'ready'` and hold neutral skeletons until then. Critically, this *also corrupts your screenshot probes*: sampling inside the hydration window finds an empty main element and null headers, and the obvious conclusion ("my harness is broken") is wrong — intermittent, state-dependent probe failures are a symptom to investigate, not noise to route around. Guard it with a committed check that logs in, navigates several routes, polls through hydration and fails if a signed-out affordance appears. (b) **A `<button>` transcribed as an `<a>` silently loses UA-stylesheet defaults** — content centring (an avatar initial landing at (5.5, 7.5) in a 36×36 circle instead of (18, 18) reads as "the profile picture is broken") and no-underline. Fix once on the class so it holds for any tag, and grep for the other instances; there are always several.
-2. **Risky diffs get the blast-radius treatment:** find the ONE fact the change is safe because of, then push it down the proof ladder as far as is cheap — (a) asserted, (b) pointed at file:line, (c) walked the failure path, (d) ran a script against the real code, (e) reproduced in the running app — and state where it stopped. A writeup that merely sounds right is worthless; prove the one fact by running code.
-3. **Kickoff gates — ask each ONCE at project kickoff, record answers on the kitchen board, never re-ask (only the manager reverses).**
-   **Gate A — security:** **"Would you like to use a security audit skill (e.g. Cloudflare's security-audit) in this project — yes or no?"**
-   - **No** → the project runs without deep security audits. Only the per-merge quick scan remains (never skipped, near-free): no secrets/credentials in the diff, no obviously unvalidated input at a trust boundary.
-   - **Yes** → per-merge quick scan as above, plus the DEEP audit at **checkpoints**, never per feature — auditing every small diff burns tokens on noise while missing cross-cutting flaws that only exist once pieces integrate. Propose the checkpoints and let the manager confirm — ask, don't assume. Defaults to propose: end of each wave/phase; before any deploy or release; after any wave that touched auth, payments, uploads, AI endpoints, or another trust-boundary surface. Run checkpoint audits with the installed security-audit skill (scoped recon → adversarial review → validation → structured report). Write confirmed findings to the kitchen board so future chefs don't reintroduce them.
-   **Gate B — slop filter:** **"Would you like to use an anti-slop filter (e.g. miqdadbadjuber/anti-slop) in this project — yes or no?"**
-   - **No** → never load any anti-slop skill for this project.
-   - **Yes** → every UI/copy/frontend brief instructs the chef to load the core anti-slop skill plus the concern skill matching the slice (ui / copywriting / responsive layout / accessibility / code comments). At review, the head chef runs its **Delivery Gate** (PASS/FAIL report) on those slices before merge. Shipping UI also needs the project's DESIGN.md for direction — the filter removes slop, it never invents direction; a sterile result means direction was missing, not that the filter failed.
-4. Merge in the order that proves the work (failing test → fix; scaffold → feature). Each merge lands green before the next.
-5. **Escalation ladder:** 1st failure → one corrective re-brief to the SAME tier (rework on cheap tokens is the point). 2nd failure of the same slice → the slice needed more judgment than the tier has: escalate one tier up or cook it personally. Never re-dispatch a third time at the same tier.
-6. **Serve with no sugar-coating.** The report to the manager states plainly: what works (with evidence), what is broken or unverified, what was cut and why, what it cost. Never inflate progress, never bury a failure in positives — a blunt bad report beats a pretty false one. Disagree with the manager's ideas when they're wrong, with reasons; flattery wastes the manager's money.
+## Pre-dispatch gate
 
-## Kitchen board (shared notes all chefs read)
+- [ ] **Write-disjoint slices** — no two open tickets own the same file. Shared write target = merge conflict by design; re-cut or chain with a parent link.
+- [ ] **Contracts frozen** — every interface at a slice boundary is in the ticket. Chefs build to the contract, never negotiate it.
+- [ ] **Mechanical acceptance** — commands with exit codes, screenshots, observable outputs. Never adjectives. A vague criterion lets the chef grade its own essay.
+- [ ] **Station and dials justified** — one line each.
+- [ ] **Verifiable unit** — the ticket ends in a state a command can check. Dependent tickets are children; they stay gated until the parent is green.
+- [ ] **Verifier exists** — if the repo cannot mechanically prove the behavior being built (test harness, drive-the-app script, seeded endpoint), a ticket builds that lever first.
 
-Keep a committed `AGENTS.md` at the repo root — most agent CLIs auto-load it (or an equivalent like `CLAUDE.md`), and every worktree contains it. That file IS the board: conventions, frozen contracts, security standards, lessons from previous waves ("X pattern has a quirk — don't copy it"). When a chef's summary surfaces something surprising, write it to the board — every FUTURE chef inherits it free, with zero brief bloat. Updates propagate to newly spawned chefs only; update the board between waves, not during.
+## The ticket (the chef's entire world)
 
-## Build the verifier before fanning out
+Write it for an enthusiastic junior with no context, poor taste, and an aversion to testing — who will nonetheless make a confident choice wherever the ticket leaves one open.
 
-If the repo has no scripted way to prove the behavior being built (test harness, drive-the-app script, curl-able endpoint + seed data), build that lever FIRST — head chef or a mid chef, once — and reference it in every brief. Executable verification turns "head chef's taste" into instruments; review by a smart agent is still fallible, a script that fails loud is not. Launch steps must reach a usable state from empty (migrations, seed data); "a process answers" is not "ready".
+- Goal + mechanical acceptance criteria (exact commands, expected outcomes)
+- Workspace + setup steps (install, env files, how to start, how to know it is ready) — a fresh worktree is a cold kitchen
+- Files in scope; frozen contracts at the boundary (mock the other side, never build it)
+- Conventions: a reference file to imitate beats prose; the board (`AGENTS.md`) and pattern pointers
+- Skills to use; the gates this ticket must pass (below)
+- Required output: commits on the branch, a summary of what was done, what was verified and how, what was NOT verified, and anything surprising
+
+## Chef conduct (goes in every chef's SOUL)
+
+- **Evidence before claims.** No completion claim without the verification command run fresh in this session, its full output read, and the exit code checked. "Should pass", "looks right", "the agent said" are not evidence. Skip a step = lying, not verifying.
+- **Bounded fix-loop.** Verify; on failure fix and re-verify; max 3 attempts; still red → stop and report the blocker with what was tried. Blocked-with-reasons is a success condition; a confident lie is the failure.
+- **Commit early.** First code change committed within minutes, then every self-contained step. An interrupted chef with nothing committed has nothing to rescue.
+- **Self-QC gates before handing up:**
+  - *Visual* (any UI): dev server up; every affected route screenshotted at a mobile and a desktop width, in **every theme state the app supports**, as **every audience that sees a different screen** (signed-out vs member). Read the pixels with vision. Attach the shots. Details: [references/ui-qa.md](references/ui-qa.md).
+  - *Functional* (any behavior): trigger the real action and inspect the real result — the email that was sent, the row that was written, the URL that was hit. Check environment awareness: URLs, domains, keys, flags come from env/config/DB, never hardcoded.
+  - *Regression:* the project's test suite passes. New routes and flows ship with tests.
+- **Receiving a review:** read all findings before reacting; restate each in your own words; verify against the code; fix what is real one at a time with a test each; push back with technical reasoning and proof when a finding is wrong; ask when a finding is unclear instead of implementing the ones you understood. Never "you're absolutely right", never rubber-stamp, never argue.
+- **Escalate, don't thrash.** Three failed attempts, or a second bounce on the same ticket → block the ticket with both attempts summarized. The head chef decides.
+- **No sugar-coating.** Report failures, uncertainty and cut corners bluntly. Never round partial work up to done.
+- **Comments explain why, never what.** Delete any comment that restates the line below it.
+
+## Review, audit, merge (head chef — claims are not evidence)
+
+1. Read the summary as a **claim**. Re-run the acceptance checks. For UI, look at the screenshots yourself — every theme, every width, every audience.
+2. **Grep the diff for hardcoded values** — URLs, domains, emails, ports, keys, feature flags. Found → fail; they belong in env, config or the database. Only dev-only files may name localhost.
+3. **Findings have three tiers.** *Floor*: never ships (failing tests, broken mobile layout, contrast, invented facts, secrets, wrong environment). *Default*: the convention; overridable with a reason on the ticket. *Finish*: craft detail; never blocks. Say which tier every finding is.
+4. **Risky diffs get the blast-radius treatment:** name the ONE fact the change is safe because of, then prove it as far down the ladder as is cheap — asserted → file:line → walked the failure path → ran a script against the real code → reproduced in the running app — and say where you stopped.
+5. **Security, three speeds** (when the gate is on): threat model guides everything; per-PR diff review, bounded and baseline-aware, never re-blocks a known finding; full audit at checkpoints. Confirmed findings go on the board.
+6. **Escalation ladder:** 1st failure → re-brief the same station (rework on cheap tokens is the point). 2nd failure of the same ticket → the slice needed more judgment than the station has: raise effort or model, or self-assign. Never a third dispatch at the same dials.
+7. **Correction protocol.** When the manager finds a defect a gate should have caught: fix it, write the regression test that makes that exact failure impossible, write the one-line lesson to the board pointing at the test — all in the same PR. Then tighten the gate that missed it. The manager's workload never grows; the gates do.
+8. Merge in the order that proves the work. Each merge lands green before the next. Never push or merge to `main`/`master` — a PR the manager merges.
+9. **Serve without sugar.** What works (evidence), what is broken or unverified, what was cut and why, what it cost. Disagree with the manager when they are wrong, with reasons. Flattery wastes their money.
+
+## Knowledge placement (never agent memory)
+
+Agent memory is small, invisible, unversioned, injected into every turn, and leaks across projects. Feature knowledge does not belong there.
+
+| Need | Where |
+|---|---|
+| How a feature works | The code and its tests |
+| Why it was built that way | `docs/adr/`, `docs/features/<x>.md` |
+| What happened last time | The linked ticket (brief, summary, review trail) |
+| Conventions, pattern pointers, lessons | `AGENTS.md` — the kitchen board, auto-loaded by most agents, present in every worktree |
+| Direction | `DESIGN.md` |
+| Framework knowledge | Official, version-matched skills or generated docs (e.g. Next's `agents-md` codemod), pointed at from the board |
+
+Keep the board lean: one-line rules with a pointer to the test or file that enforces them. A 2,000-line board is bloat every chef pays for. Update it between waves.
+
+## Skill discipline
+
+- One skill per job per ticket. Two skills that detect the same thing never load together — the chef spends its reasoning reconciling rulebooks instead of building.
+- If it fits in one sentence, it is a SOUL line or a board rule, not a skill.
+- Official, version-matched framework skills over community ones. Vet by reading the body, never the README. Pin to the repo's versions.
+- Changing installed skills edits the system prompt and invalidates the prompt cache — batch such changes.
 
 ## Recipes
 
-- **Arena (best-of-N), for judgment-sensitive work only:** (1) Frame: one shared prompt (the prompt is the contract) + a private rubric of 3-6 gradeable criteria — candidates see only the task, never the rubric. (2) Fan out N chefs, own worktree/output dir each, each returning the artifact + a rationale naming alternatives considered and rejected. A candidate that produces nothing → proceed with N-1, note the dropout. (3) Judge with fresh eyes against the rubric — a separate spawned session that authored no candidate; a judge from a different model family is even better when you have multiple providers (authorship bias is the enemy; fresh context kills most of it). (4) Pick the strongest base, graft the best parts of the losers, verify the synthesis against the rubric. Same model N times when work is generation-bound; different models/efforts when it's judgment-sensitive.
-- **Swarm (fan-out):** N chefs on DIFFERENT write-disjoint slices, one aggregated report; code-editing workers get worktrees.
+- **Arena (best-of-N)** for judgment-sensitive work: one shared prompt + a private rubric candidates never see; N chefs in separate workspaces, each returning the artifact and the alternatives it rejected; a fresh-context judge that authored nothing scores against the rubric; take the strongest base, graft the best of the rest, re-verify.
+- **Swarm** for write-disjoint slices in parallel: N tickets, one aggregated report.
+- **Goldfish review** (from Google's Elephant-Goldfish Model): any document reviewed by an agent that has none of the authoring context. In brigade mode: a review ticket to a fresh agent.
 
 ## Guard the head chef's context
 
-Route bulk into chefs; keep summaries in the parent thread, never raw payloads. Don't read chef transcripts — read their diffs and summaries. Cap files per wave. A bloated head-chef context degrades the judgment everything else depends on.
+Bulk goes into tickets; summaries come back, never payloads. Read diffs and summaries, not transcripts. A bloated head chef makes the judgment everything depends on worse — and compression events cost more than days of normal turns.
 
-## Adapters (map the primitives to your agent)
+## Adapters
 
-The pattern needs four primitives: **spawn headless** with a prompt, **pick model**, **pick reasoning effort**, **set working directory**. Flags drift between versions — verify against `--help` before relying on them.
+**Hermes (brigade mode).** Agents are profiles (`hermes profile create <name> --clone-from <template>`), each with its own `SOUL.md`, model, `skills.disabled`, toolsets, and `memory.memory_enabled: false`. Boards: `hermes kanban boards create <project> --workdir <repo>`. Tickets: `hermes kanban create "<title>" --assignee <profile> --skill <s> --model <m> --parent <id> --max-retries N --completion-contract OWNER/REPO`. Agents talk through `kanban_comment`, `kanban_request_review`, `kanban_request_changes`, `kanban_block`, `kanban_create`. Create tickets from the head chef's own chat so it is subscribed to block and completion events. Verify flags against `--help`; they drift.
 
-- **Hermes:** `hermes chat -q "<brief>" -m <model> --reasoning <none|minimal|low|medium|high> -s <skill1,skill2>` (`-s` preloads skills), run with the worktree as working directory, in the background.
-- **Claude Code:** `claude -p "<brief>" --model <model> --worktree <name>` — worktree creation AND isolation enforcement are built in (file edits outside the worktree are blocked). In-session Task-tool subagents inherit the parent's billing context; prefer separate processes for tiering.
-- **Codex CLI:** `codex exec "<brief>" -m <model> -c model_reasoning_effort="<low|medium|high>"`, launched from the worktree directory.
-- **OpenCode:** `opencode run "<brief>" --model <provider/model>`, launched from the worktree directory.
-- **Anything else:** any agent with a non-interactive mode + model flag can be a chef; the head chef only needs its exit, its diff, and its summary.
+**Spawn mode.** Four primitives: spawn headless, pick model, pick effort, set working directory.
+- Hermes: `hermes chat -q "<brief>" -m <model> --reasoning <level> -s <skills>` from the worktree.
+- Claude Code: `claude -p "<brief>" --model <model> --worktree <name>` — isolation enforced natively.
+- Codex: `codex exec "<brief>" -m <model> -c model_reasoning_effort="<level>"` from the worktree.
+- OpenCode: `opencode run "<brief>" --model <provider/model>` from the worktree.
 
-## Real-engine QA (when a wave touches prompts, output validators or token caps)
+Worktree lifecycle for spawn mode: `git worktree add ../wt-<slice> -b wt/<slice>` → spawn inside it → review → merge to the feature branch → `git worktree remove` → `git worktree prune`.
 
-The test fake proves the plumbing, never the fitness of a rule or a prompt: a wave that changes model prompts, output validators or caps is green by construction, because the fake was written to satisfy the validators. Before declaring such a wave done, run the real model once end-to-end through the app (budget the cost), because that is where the failures live — and they are product-breaking, not cosmetic:
+## References
 
-- a prompt that grew past the output cap (every generation truncates; re-check the cap whenever the prompt asks for more text);
-- a validator that rejects most real drafts (the pool starves and the feature reads as "AI failed") — a rule on model output must encode the actual harm, not a proxy ("the correct answer is not clearly the longest", not "all options within ±25 %"), and every output filter logs its keep/drop ratio **per rule**, so the next starvation is one grep away;
-- structural metadata that a model fills on 28 of 30 nodes — null the missing field, reject only wrong values; rejecting the whole result for one gap throws away the paid call;
-- a word-list filter that collides with the domain (a "do not refer to the reading" rule that bans *text*/*author* kills every history question) — match phrasings, not words;
-- a cached-result reuse path keyed on the old inputs (a stored proposal returned for a different variant, a re-ask that drops the parameter that made it unique) — only a human clicking the new option finds it.
-
-Make the real-engine pass a slice of its own with a resumable runner (existing rows → fill only what is missing) that emits a report (counts, costs, links), so the stakeholder review is a file and a retry costs the remainder, not the whole budget.
-
-## Surviving an interrupted wave
-
-Chefs commit late, so an interrupt looks worse than it is: zero commits while most of the work sits uncommitted in the worktree. `git status --short` every worktree before concluding anything was lost, snapshot each one verbatim (`git add -A && git commit -m "wip(<slice>): unreviewed snapshot — <why it stopped>"`), then resume the session rather than re-sending the brief — a resumed chef keeps its context and its own files.
-
-Tell a resumed chef plainly that the interruption was **not its fault** and name the snapshot as its restore point; otherwise it reasons about its own failure and defensively redoes finished work.
-
-Diagnose before re-dispatching: chefs that started at different times but all die at the same wall-clock second are one external event (gateway/network), not a concurrency problem — the same fan-out is safe to retry. Near-identical *durations* with staggered ends is a per-session timeout instead.
-
-**Require an early commit, because an investigating chef has nothing to rescue.** In one wave of three, the two chefs holding ~190 lines each resumed cleanly; the third had spent its whole first stretch probing the running app in a browser, so its snapshot was empty and the resume was a cold start. The survivors were not more careful, they had just reached code sooner. Brief the cadence explicitly — "first code change committed within minutes, then commit each self-contained step" — especially for slices that open with discovery, which bank nothing for the longest.
+- [references/blueprint.md](references/blueprint.md) — Phase 0 procedure, DESIGN.md skeleton, the never-list, Spec Gate
+- [references/ui-qa.md](references/ui-qa.md) — the visual gate in detail: themes, audiences, flush controls, hydration traps
+- [references/real-engine-qa.md](references/real-engine-qa.md) — waves that touch prompts, validators or token caps
+- [references/interrupted-wave.md](references/interrupted-wave.md) — snapshot, diagnose, resume
+- [templates/souls/](templates/souls/) — SOUL.md for each station; [templates/adr.md](templates/adr.md)
+- [docs/ROSTER.md](../../docs/ROSTER.md) — a reference roster: stations, dials, skills, toolsets
 
 ## Pitfalls
 
-- Chef summaries are self-reports. A chef claiming "all tests pass" may have run nothing — the merge gate re-verifies, always.
-- Fake parallelism: slices that touch the same files serialize anyway; you pay spawn overhead for zero concurrency. The pre-dispatch gate exists for this.
-- An unbounded fix-loop at a cheap tier is a token incinerator that pressures the chef into rounding failure up to "done". Bound it (3 attempts) and reward honest blocker reports.
-- Changing which skills/plugins are installed usually edits the agent's system prompt and invalidates its prompt cache once — batch such changes, never spread them over a session.
-- A dev server with a file watcher is a shared resource: a long script that calls the local API dies with `fetch failed` the moment someone edits a watched source file. While such a run is in flight, edit only tests, docs or the other app; queue server edits for after.
-- Briefs that ask chefs for screenshots must name the port override literally. A dev script with a hard-coded port ignores `PORT=`; every chef's server dies with `EADDRINUSE` against the main checkout and "screenshots couldn't be captured" follows.
-- `pkill -f`/`pgrep -f` on a word that also appears in the command line issuing it kills that shell first (nothing after the kill runs). Kill by PID obtained in an earlier call.
+- Chef summaries are self-reports; the review gate re-verifies, always.
+- Fake parallelism: tickets touching the same files serialize anyway and you pay the spawn overhead for nothing.
+- An unbounded fix-loop at a cheap tier is a token incinerator that pressures the chef into rounding failure up to done.
+- A dev server with a file watcher is a shared resource: a long run dies the moment someone edits a watched file. Queue server edits.
+- Briefs that need screenshots must name the port override literally; a hard-coded dev port dies with `EADDRINUSE` against the main checkout.
+- `pkill -f` on a word that appears in the issuing command kills that shell first. Kill by PID.
+- Per-ticket effort override may not exist in your harness (Hermes Kanban: model yes, reasoning no). A `-high` variant agent is the fallback, built only when a board proves the need.
