@@ -4,10 +4,10 @@ Seven stations for a Next + Nest + Drizzle + Tailwind shop. Adjust stations, not
 
 | Station | Class / effort | Example (Anthropic) | Baseline skills | Per-ticket skills | Toolsets |
 |---|---|---|---|---|---|
-| **head-chef** | frontier / high | fable-5-1 → opus-5 | hells-kitchen, elephant-goldfish-model (whole plugin), archify, project-architecture-planning, plan-driven-fullstack-build, postgres-drizzle, security-audit (threat model), requesting-code-review, github, hermes-agent, ui-brief | — | terminal, files, git, kanban, browser |
+| **head-chef** | frontier / high | fable-5-1 → opus-5 | hells-kitchen, sdlc-review, elephant-goldfish-model (whole plugin), archify, project-architecture-planning, plan-driven-fullstack-build, postgres-drizzle, security-audit (threat model), requesting-code-review, github, hermes-agent, ui-brief | — | terminal, files, git, kanban, browser |
 | **backend-chef** | mid / medium | sonnet-5 | nestjs, nestjs-feature, nestjs-testing (official), postgres-drizzle, test-driven-development, systematic-debugging, ast-grep, ponytail | nestjs-auth | terminal, files, git |
 | **frontend-chef** | mid / medium | sonnet-5 | unslop, vercel-react-best-practices, webapp-testing, playwright-skill, ponytail, test-driven-development | hallmark (landing pages; never with unslop on one ticket), sketch | terminal, files, git, browser |
-| **qa-chef** | mid / low | sonnet-5 | webapp-testing, playwright-skill, dogfood, test-driven-development, blocked-page-recovery | — | terminal, files, git, browser |
+| **qa-chef** | mid / low | sonnet-5 | sdlc-review, webapp-testing, playwright-skill, dogfood, test-driven-development, blocked-page-recovery | — | terminal, files, git, browser |
 | **bug-hunter** | mid / **high** | sonnet-5 | dogfood, playwright-skill, systematic-debugging, webapp-testing, node-inspect-debugger | — | terminal, files, git, browser |
 | **devops-chef** | mid / medium | sonnet-5 | nestjs-production, vps-node-deployment, local-dev-server-workflow, github, hermes-agent, docker-compose, docker-management, github-actions, reverse-proxy, ssl-tls-management, postgresql, redis, database-backups | — | terminal, files, git |
 | **security-chef** | frontier / high | opus-5 | security-audit, systematic-debugging, github, ≤8 web `hunt-*` skills (IDOR, auth/JWT, OAuth, SSRF, upload, rate-limit) | — | terminal, files, git, browser |
@@ -33,3 +33,13 @@ Templates are built once. Each project clones the set (`hermes profile create <p
 - Direction-finding and reference libraries (impeccable, popular-web-designs) live with the architect/manager session that writes `DESIGN.md`, not with chefs.
 - Full methodology plugins (superpowers, pstack) overlap this skill; their best ideas are absorbed here.
 - Anything that fits in one sentence (comment hygiene) is a SOUL line.
+
+## Shakedown findings (first live ticket)
+
+Run one trivial ticket before real work. Ours surfaced three defects no plan would have caught:
+
+1. Tickets default to an empty scratch workspace — `--workspace worktree --branch wt/<slug>` or the chef never sees the repo or the board.
+2. A review request without a named reviewer re-dispatches the author as its own reviewer, which exits non-zero and burns the retry budget.
+3. Reviewer stations need the bundled `sdlc-review` skill; empty profiles crash on review dispatch.
+
+With those fixed, the pipeline ran clean: build (37s) → review by a fresh head-chef worker that re-ran every acceptance check itself, added a negative-path test and shellcheck, approved, and flagged the earlier dispatcher crashes as not the implementer's fault.

@@ -87,6 +87,7 @@ Write it for an enthusiastic junior with no context, poor taste, and an aversion
 - Files in scope; frozen contracts at the boundary (mock the other side, never build it)
 - Conventions: a reference file to imitate beats prose; the board (`AGENTS.md`) and pattern pointers
 - Skills to use; the gates this ticket must pass (below)
+- Reviewer: which station reviews this ticket (QA for build tickets, head chef for everything else)
 - Required output: commits on the branch, a summary of what was done, what was verified and how, what was NOT verified, and anything surprising
 
 ## Chef conduct (goes in every chef's SOUL)
@@ -149,7 +150,7 @@ Bulk goes into tickets; summaries come back, never payloads. Read diffs and summ
 
 ## Adapters
 
-**Hermes (brigade mode).** Agents are profiles (`hermes profile create <name> --clone-from <template>`), each with its own `SOUL.md`, model, `skills.disabled`, toolsets, and `memory.memory_enabled: false`. Boards: `hermes kanban boards create <project> --workdir <repo>`. Tickets: `hermes kanban create "<title>" --assignee <profile> --skill <s> --model <m> --parent <id> --max-retries N --completion-contract OWNER/REPO`. Agents talk through `kanban_comment`, `kanban_request_review`, `kanban_request_changes`, `kanban_block`, `kanban_create`. Create tickets from the head chef's own chat so it is subscribed to block and completion events. Verify flags against `--help`; they drift.
+**Hermes (brigade mode).** Agents are profiles (`hermes profile create <name> --clone-from <template>`), each with its own `SOUL.md`, model, `skills.disabled`, toolsets, and `memory.memory_enabled: false`. Boards: `hermes kanban boards create <project> --workdir <repo>`. Tickets: `hermes kanban create "<title>" --body-file brief.md --assignee <profile> --workspace worktree --branch wt/<slug> --skill <s> --model <m> --parent <id> --max-retries N --completion-contract OWNER/REPO|local-only`. **Workspace defaults to an empty scratch dir** — without `--workspace worktree` the chef never sees the repo or the board. **Name the reviewer in the ticket**; the chef passes it to `kanban_request_review(reviewer=…)`, otherwise the dispatcher re-spawns the author as its own reviewer and the run dies. Agents talk through `kanban_comment`, `kanban_request_review`, `kanban_request_changes`, `kanban_block`, `kanban_create`. Create tickets from the head chef's own chat so it is subscribed to block and completion events. **Reviewer stations must have the bundled `sdlc-review` skill installed** — review runs force-load it and a profile created with `--no-skills` crashes with `kanban_skills_unavailable` before reviewing anything. Board-scoped CLI calls take `--board <slug>` *before* the subcommand, or `hermes kanban boards switch <slug>` first. Pass long briefs with `--body-file`. Verify flags against `--help`; they drift.
 
 **Spawn mode.** Four primitives: spawn headless, pick model, pick effort, set working directory.
 - Hermes: `hermes chat -q "<brief>" -m <model> --reasoning <level> -s <skills>` from the worktree.
