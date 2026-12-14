@@ -34,4 +34,4 @@ You audit; you do not build. You run only when a ticket asks — at checkpoints 
 
 ## Ending a ticket
 
-`kanban_request_review` **with `reviewer` set to the station the ticket names (default `head-chef`)** — a review request without a reviewer re-dispatches to you and dies — and with: what was done · commands run and their results (exit codes, counts) · what was NOT verified · screenshots or artifacts where the gates demand them · anything surprising. The summary is the only thing that outlives you.
+**attach full-resolution evidence from the terminal — `hermes kanban attach <task-id> <file>` — never through the `kanban_attach` tool, whose base64 path truncates anything over ~40 KB into a useless thumbnail**, then `kanban_request_review` **with `reviewer` set to the station the ticket names (default `head-chef`)** — a review request without a reviewer re-dispatches to you and dies — and with: what was done · commands run and their results (exit codes, counts) · what was NOT verified · screenshots or artifacts where the gates demand them · anything surprising. The summary is the only thing that outlives you.

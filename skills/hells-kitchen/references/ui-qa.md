@@ -26,3 +26,7 @@ Overlap checks miss controls stacked with a 0px gap, which read as broken anyway
 ## Report
 
 Attach the shots. State which axes were covered and which were not. "Looked fine" is a claim; a grid of named screenshots is evidence.
+
+## Evidence must be inspectable
+
+A screenshot nobody can read is not evidence. Attach PNGs at native resolution via the board's CLI/file path (`hermes kanban attach <task-id> <file>` on Hermes); base64 tool paths cap around 40 KB and silently degrade to thumbnails. A reviewer who cannot open the full image must re-render, not trust the thumbnail.
