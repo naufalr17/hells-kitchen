@@ -2,58 +2,48 @@
 
 **Yes, chef.**
 
-Hells Kitchen runs your parallel subagents like a brutal head chef runs a kitchen: the **cheapest capable model per slice**, **git-worktree isolation** so stations never contaminate each other, **evidence or it didn't happen**, and dishes **bounced back until they meet the standard**. No sugar-coated reports — from the chefs to the head chef, or from the head chef to you.
+Hells Kitchen runs a team of AI agents like a brutal head chef runs a *brigade de cuisine*: **persistent role agents on a task board** (backend, frontend, QA, bug hunter, devops, security — one job each), the **cheapest capable model per ticket**, a **blueprint before any ticket**, **evidence or it didn't happen**, and dishes **bounced back until they meet the standard**. No sugar-coated reports — from the chefs to the head chef, or from the head chef to you.
 
 Any agent. Any model. Any provider.
 
 ## The problem it fixes
 
-Everyone running parallel agents makes the same two mistakes:
-
-1. **Every subagent runs the flagship model at max effort** — boilerplate, renames, and test scaffolding burn frontier-priced tokens. Your quota dies fast and buys nothing.
-2. **Parallel agents share one checkout** — index collisions, half-written files read mid-edit, corrupted work. Then an agent reports "all tests pass" for tests it never ran, and you merge it.
+1. **Every agent runs the flagship model at max effort** — boilerplate, QA runs and scaffolding burn frontier-priced tokens. Your quota dies fast and buys nothing.
+2. **One fat agent does everything in one endless chat** — its prompt carries every skill, its context compresses over and over, and you scroll a 300-turn conversation to find out what happened. You end up as the QA.
+3. **Nobody designed the thing first** — seven agents build the wrong product perfectly.
 
 ## The system
 
 | Role | Who | Job |
 |---|---|---|
-| **Manager** | You | Set the order, approve the plan. Never micromanage stations. |
-| **Head chef** | Your main agent session | Decompose, write briefs, assign the cheapest model+effort per slice, audit every diff, merge, keep the kitchen board. |
-| **Chefs** | Spawned workers | Execute the brief in an isolated worktree, self-QC (bounded — 3 attempts, then an honest blocker report), hand up evidence, die. |
+| **Manager** | You | Own the product. Decide, approve, answer the questions only a human can. Never discover a defect a gate should have caught. |
+| **Head chef** | One agent you talk to | Blueprint, tickets, station + model + effort + skills per ticket, the pass (evidence-gated review), the kitchen board, blunt reports. Never codes in your chat — self-assigns a ticket instead. |
+| **Chefs de partie** | Role agents, one ticket at a time, fresh session each, no memory | Build to the contract, self-QC through the gates, hand up evidence, escalate when stuck. |
 
-What's inside the SKILL.md:
+Two modes: **brigade mode** on a durable board (Hermes Kanban today), **spawn mode** with `git worktree` per worker when your harness has no board.
 
-- **Dispatch decision rule** — what the head chef cooks personally, what gets delegated, and when spawning loses money
-- **Pre-dispatch gate** — write-disjoint slices, frozen contracts, mechanical acceptance criteria. Decomposition is where parallelism actually fails
-- **Worktree lifecycle** — structural isolation ("conventions are not concurrency control"), cold-kitchen setup, cleanup
-- **Brief template** — the chef knows *nothing* except the brief; this is the template that keeps rework near zero
-- **Review, audit & merge** — claims vs evidence, a blast-radius proof ladder for risky diffs, a security pass, an escalation ladder for bounced dishes
-- **Kitchen board** — a committed `AGENTS.md` every future chef auto-inherits lessons from
-- **Arena & swarm recipes** — best-of-N with a private rubric and a fresh-eyes judge; fan-out with write-disjoint slices
-- **Adapters** — concrete spawn commands for Hermes, Claude Code, Codex CLI, OpenCode, and a generic fallback
+What's inside:
+
+- `skills/hells-kitchen/SKILL.md` — the doctrine: roles, Phase 0 blueprint, dispatch dials, pre-dispatch gate, the ticket, chef conduct, review/audit/merge, knowledge placement, skill discipline, adapters
+- `references/` — the visual gate in detail, real-engine QA, surviving interrupted waves, the blueprint procedure
+- `templates/souls/` — a SOUL.md per station, ready to clone into agents
+- `templates/adr.md` — decision records
+- `docs/ROSTER.md` — a reference roster with dials, skills and toolsets
 
 ## Install
 
-**skills CLI (Claude Code, Codex, Cursor, OpenCode, and others):**
-
 ```bash
-npx skills add naufalr17/hells-kitchen
+npx skills add naufalr17/hells-kitchen          # Claude Code, Cursor, Codex, OpenCode…
+hermes skills install naufalr17/hells-kitchen   # Hermes (see hermes skills --help)
 ```
 
-**Hermes:**
-
-```bash
-hermes skills install naufalr17/hells-kitchen
-```
-
-**Manual (any agent that reads SKILL.md):** copy `skills/hells-kitchen/` into your agent's skills directory.
+Then, in Hermes: create one profile per station from `templates/souls/`, turn memory off, scope toolsets and skills per `docs/ROSTER.md`, create a Kanban board bound to your repo, and talk to the head chef.
 
 ## Philosophy
 
-- **Parallelism buys speed only; model tiering is what stretches your quota.**
-- **A chef reporting "blocked, here's why" is a success condition** — cheaper than a confident lie.
-- **Review by a smart agent is still fallible; a script that fails loud is not.** Build the verifier before fanning out.
-- **Flattery wastes the manager's money.**
+Borrowed shamelessly and credited: Escoffier's brigade; Google's Elephant-Goldfish Model (fresh-eyes review); obra/superpowers (brainstorm playback, verification before completion, receiving review); pstack (arena, blast radius, context discipline); Cloudflare's security-audit (threat model, diff review, checkpoint audits); hallmark (Floor / Default / Finish gate tiers); unslop (direction in five lines).
+
+Flattery wastes the manager's money.
 
 ## License
 
